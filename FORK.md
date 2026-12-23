@@ -54,6 +54,7 @@ Conflicts should be confined to the files below.
 | `.../fragments/HomeTimelineFragment.java` | the toolbar gear only appears when an update is ready, and the dropdown is gone, see [below](#neighbors-is-its-own-tab) |
 | `res/layout/tab_bar.xml`, `.../fragments/settings/SettingsBehaviorFragment.java` | the Neighbors tab and which tab opens, see [below](#neighbors-is-its-own-tab) |
 | `.../discover/DiscoverFragment.java`, `.../discover/TrendingHashtagsFragment.java`, `res/values/ids.xml` | lists and followed hashtags, see [below](#lists-and-followed-hashtags-live-on-the-search-screen) |
+| `.../fragments/profile/ProfileFragment.java`, `.../fragments/ComposeFragment.java`, `res/layout/fragment_profile.xml` | private mention button on profiles; the composer takes a `visibility` argument for it |
 | `.../fragments/SplashFragment.java` | server is fixed; log in goes straight to OAuth; no catalog request |
 | `.../fragments/onboarding/GoogleMadeMeAddThisFragment.java` | privacy policy item points at ours |
 | `.../api/requests/oauth/CreateOAuthApp.java` | OAuth client name and website |
@@ -251,6 +252,9 @@ build has to match.
   layer may travel lives in `SplashArt` beside it so the test can hold the two against each other.
 
 Each was checked by reverting the fix it covers and watching it fail.
+
+`PrivateMentionVisibilityTest`, added later, checks that a message started from a profile's private
+mention button stays private when the account posts publicly by default.
 
 What none of them reach is the window: Robolectric draws view trees, so the system bars, real
 dialog windows and anything the platform draws around the app are invisible to it. The action mode

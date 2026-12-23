@@ -67,6 +67,7 @@ import org.joinmastodon.android.events.SelfAccountUpdatedEvent;
 import org.joinmastodon.android.fragments.AccountSimpleTimelineFragment;
 import org.joinmastodon.android.fragments.AddAccountToListsFragment;
 import org.joinmastodon.android.fragments.AssistContentProviderFragment;
+import org.joinmastodon.android.fragments.ComposeFragment;
 import org.joinmastodon.android.fragments.ManageFollowedHashtagsFragment;
 import org.joinmastodon.android.fragments.SavedPostsTimelineFragment;
 import org.joinmastodon.android.fragments.ScrollableToTop;
@@ -80,6 +81,7 @@ import org.joinmastodon.android.model.AccountField;
 import org.joinmastodon.android.model.Attachment;
 import org.joinmastodon.android.model.FamiliarFollowers;
 import org.joinmastodon.android.model.Relationship;
+import org.joinmastodon.android.model.StatusPrivacy;
 import org.joinmastodon.android.model.viewmodel.AccountViewModel;
 import org.joinmastodon.android.ui.OutlineProviders;
 import org.joinmastodon.android.ui.SimpleViewHolder;
@@ -157,6 +159,7 @@ public class ProfileFragment extends LoaderFragment implements ScrollableToTop, 
 	private View actionButtonWrap;
 	private CustomDrawingOrderLinearLayout scrollableContent;
 	private ImageButton menuButton, notificationsButton;
+	private ImageButton privateMentionButton; // masto.nyc fork
 	private ProgressBar innerProgress;
 	private View actions;
 	private View familiarFollowersRow;
@@ -260,6 +263,7 @@ public class ProfileFragment extends LoaderFragment implements ScrollableToTop, 
 		scrollableContent=content.findViewById(R.id.scrollable_content);
 		menuButton=content.findViewById(R.id.options_btn);
 		notificationsButton=content.findViewById(R.id.notifications_btn);
+		privateMentionButton=content.findViewById(R.id.private_mention_btn);
 		innerProgress=content.findViewById(R.id.profile_progress);
 		actions=content.findViewById(R.id.profile_actions);
 		familiarFollowersRow=content.findViewById(R.id.familiar_followers);
@@ -331,6 +335,7 @@ public class ProfileFragment extends LoaderFragment implements ScrollableToTop, 
 		});
 
 		actionButton.setOnClickListener(this::onActionButtonClick);
+		privateMentionButton.setOnClickListener(this::onPrivateMentionClick);
 		avatar.setOnClickListener(this::onAvatarClick);
 		cover.setOnClickListener(this::onCoverClick);
 		refreshLayout.setOnRefreshListener(this);
@@ -726,6 +731,7 @@ public class ProfileFragment extends LoaderFragment implements ScrollableToTop, 
 		UiUtils.loadCustomEmojiInTextView(bio);
 
 		notificationsButton.setVisibility(View.GONE);
+		privateMentionButton.setVisibility(View.GONE);
 		if(isSelf){
 			actionButton.setText(R.string.edit_profile);
 			TypedArray ta=actionButton.getContext().obtainStyledAttributes(R.style.Widget_Mastodon_M3_Button_Outlined_Neutral, new int[]{android.R.attr.background});
@@ -1020,6 +1026,7 @@ public class ProfileFragment extends LoaderFragment implements ScrollableToTop, 
 		UiUtils.setRelationshipToActionButton(relationship, account, actionButton, false);
 		actionProgress.setIndeterminateTintList(actionButton.getTextColors());
 		updateHeaderBadges();
+		privateMentionButton.setVisibility(relationship.blocking || relationship.blockedBy || relationship.domainBlocking ? View.GONE : View.VISIBLE);
 		if(relationship.following){
 			notificationsButton.setVisibility(View.VISIBLE);
 			notificationsButton.setImageResource(relationship.notifying ? R.drawable.ic_notifications_fill1_24px : R.drawable.ic_notifications_24px);
@@ -1190,6 +1197,15 @@ public class ProfileFragment extends LoaderFragment implements ScrollableToTop, 
 		}else{
 			UiUtils.performAccountAction(getActivity(), account, accountID, relationship, actionButton, this::setActionProgressVisible, this::updateRelationship, getFollowReferrer());
 		}
+	}
+
+	// masto.nyc fork: opens the composer addressed to this person, visible only to them
+	private void onPrivateMentionClick(View v){
+		Bundle args=new Bundle();
+		args.putString("account", accountID);
+		args.putString("prefilledText", account.getDisplayUsername()+' ');
+		args.putSerializable("visibility", StatusPrivacy.DIRECT);
+		Nav.go(getActivity(), ComposeFragment.class, args);
 	}
 
 	private void setActionProgressVisible(boolean visible){
