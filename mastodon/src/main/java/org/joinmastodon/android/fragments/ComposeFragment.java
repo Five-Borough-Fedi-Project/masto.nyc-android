@@ -1131,6 +1131,8 @@ public class ComposeFragment extends MastodonToolbarFragment implements ComposeE
 		if(getArguments().containsKey("replyTo")){
 			replyTo=Parcels.unwrap(getArguments().getParcelable("replyTo"));
 			statusVisibility=replyTo.visibility;
+		}else if(getArguments().containsKey("visibility")){ // masto.nyc fork: private mention from a profile
+			statusVisibility=(StatusPrivacy) getArguments().getSerializable("visibility");
 		}
 
 		// A saved privacy setting from a previous compose session wins over the reply visibility

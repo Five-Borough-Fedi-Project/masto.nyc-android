@@ -382,6 +382,20 @@
 						android:visibility="gone" />
 				</FrameLayout>
 
+				<!-- masto.nyc fork -->
+				<ImageButton
+					android:id="@+id/private_mention_btn"
+					android:layout_width="40dp"
+					android:layout_height="40dp"
+					android:layout_gravity="center_vertical"
+					style="@style/Widget.Mastodon.M3.Button.Outlined.Neutral"
+					android:tint="?colorM3OnSurfaceVariant"
+					android:layout_marginStart="8dp"
+					android:contentDescription="@string/private_mention"
+					android:scaleType="centerCrop"
+					android:padding="9dp"
+					android:src="@drawable/ic_mail_24px"/>
+
 				<ImageButton
 					android:id="@+id/notifications_btn"
 					android:layout_width="40dp"
