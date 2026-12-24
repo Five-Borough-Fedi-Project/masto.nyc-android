@@ -18,11 +18,13 @@ jobs:
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: 3.3.0
+          ruby-version: 3.3
           bundler-cache: true
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
+        with:
+          log-accepted-android-sdk-licenses: false
 
       - name: Decode keystore
         uses: timheuer/base64-to-file@v1

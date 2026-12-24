@@ -41,7 +41,6 @@ import com.squareup.otto.Subscribe;
 import org.joinmastodon.android.BuildConfig;
 import org.joinmastodon.android.E;
 import org.joinmastodon.android.R;
-import org.joinmastodon.android.api.MastodonAPIRequest;
 import org.joinmastodon.android.api.requests.HeaderPaginationRequest;
 import org.joinmastodon.android.api.requests.catalog.GetDonationCampaigns;
 import org.joinmastodon.android.api.requests.markers.SaveMarkers;
@@ -74,7 +73,6 @@ import org.joinmastodon.android.updater.GithubSelfUpdater;
 import org.parceler.Parcels;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -122,10 +120,11 @@ public class HomeTimelineFragment extends StatusListFragment implements ToolbarD
 	private int scrollBackItemOffset, scrollBackItemIndex;
 	private long scrollBackTime;
 
-	private String maxID;
 	private String lastSavedMarkerID;
 	private DonationCampaign currentDonationCampaign;
 	private BottomSheet donationSheet;
+
+	private int restoredStatePostCount, restoredStateScrollIndex, restoredStateScrollOffset;
 
 	public HomeTimelineFragment(){
 		setLayout(R.layout.fragment_loader_hiding_toolbar);
@@ -135,6 +134,13 @@ public class HomeTimelineFragment extends StatusListFragment implements ToolbarD
 	@Override
 	public void onCreate(Bundle savedInstanceState){
 		super.onCreate(savedInstanceState);
+
+		if(savedInstanceState!=null && savedInstanceState.containsKey("postCount")){
+			restoredStatePostCount=savedInstanceState.getInt("postCount");
+			restoredStateScrollIndex=savedInstanceState.getInt("scrollIndex");
+			restoredStateScrollOffset=savedInstanceState.getInt("scrollOffset");
+		}
+
 		localTimelineBannerHelper=new DiscoverInfoBannerHelper(DiscoverInfoBannerHelper.BannerType.LOCAL_TIMELINE, accountID);
 
 		if(AccountSessionManager.get(accountID).isEligibleForDonations()){
@@ -156,6 +162,17 @@ public class HomeTimelineFragment extends StatusListFragment implements ToolbarD
 					.execNoAuth("");
 		}
 		E.register(this);
+
+		loadData();
+		AccountSessionManager.get(accountID).getCacheController().getLists(new Callback<>(){
+			@Override
+			public void onSuccess(List<FollowList> result){
+				lists=result;
+			}
+
+			@Override
+			public void onError(ErrorResponse error){}
+		});
 	}
 
 	@Override
@@ -167,8 +184,8 @@ public class HomeTimelineFragment extends StatusListFragment implements ToolbarD
 	@Override
 	public void onAttach(Activity activity){
 		super.onAttach(activity);
-		// masto.nyc fork: before loadData() below, which runs in onAttach, so setting this in
-		// onCreate would be too late and the Neighbors tab would load the home timeline.
+		// masto.nyc fork: has to be set before onCreate calls loadData(), or the Neighbors tab would
+		// load the home timeline.
 		localOnly=getArguments().getBoolean("localOnly", false);
 		if(localOnly)
 			listMode=ListMode.LOCAL;
@@ -205,22 +222,21 @@ public class HomeTimelineFragment extends StatusListFragment implements ToolbarD
 			}
 		}, AccountSessionManager.get(accountID).canAccessLocalTimeline());
 		setHasOptionsMenu(true);
-		loadData();
-		AccountSessionManager.get(accountID).getCacheController().getLists(new Callback<>(){
-			@Override
-			public void onSuccess(List<FollowList> result){
-				lists=result;
-			}
-
-			@Override
-			public void onError(ErrorResponse error){}
-		});
 	}
 
 	@Override
 	protected void doLoadData(int offset, int count){
+		String maxID=data.isEmpty() ? null : data.get(data.size()-1).paginationMaxId;
 		switch(listMode){
 			case FOLLOWING -> {
+				boolean restoringScrollState;
+				if(restoredStatePostCount>0){
+					restoringScrollState=true;
+					count=restoredStatePostCount;
+					restoredStatePostCount=0;
+				}else{
+					restoringScrollState=false;
+				}
 				AccountSessionManager.getInstance()
 						.getAccount(accountID).getCacheController()
 						.getHomeTimeline(offset>0 ? maxID : null, count, refreshing, new SimpleCallback<>(this){
@@ -228,10 +244,21 @@ public class HomeTimelineFragment extends StatusListFragment implements ToolbarD
 							public void onSuccess(CacheablePaginatedResponse<List<Status>> result){
 								if(getActivity()==null || listMode!=ListMode.FOLLOWING)
 									return;
-								if(refreshing)
-									list.scrollToPosition(0);
-								onDataLoaded(result.items, !result.items.isEmpty());
-								maxID=result.maxID;
+								if(restoringScrollState && result.isFromCache()){
+									data.addAll(result.items);
+									preloader.setMoreAvailable(true);
+									onAppendItems(result.items);
+									updateList();
+									dataLoaded();
+									list.post(()->{
+										list.scrollToPosition(restoredStateScrollIndex);
+										list.scrollBy(0, restoredStateScrollOffset);
+									});
+								}else{
+									if(refreshing)
+										list.scrollToPosition(0);
+									onDataLoaded(result.items, !result.items.isEmpty());
+								}
 								if(result.isFromCache())
 									loadNewPosts();
 							}
@@ -251,8 +278,13 @@ public class HomeTimelineFragment extends StatusListFragment implements ToolbarD
 							public void onSuccess(HeaderPaginationList<Status> result){
 								if(refreshing)
 									list.scrollToPosition(0);
-								maxID=result.getNextPageMaxID();
 								AccountSessionManager.get(accountID).filterStatuses(result, FilterContext.PUBLIC);
+								String maxID=result.getNextPageMaxID();
+								String minID=result.getPrevPageMinID();
+								for(Status s:result){
+									s.paginationMaxId=maxID;
+									s.paginationMinId=minID;
+								}
 								onDataLoaded(result, result.nextPageUri!=null);
 							}
 						})
@@ -265,8 +297,13 @@ public class HomeTimelineFragment extends StatusListFragment implements ToolbarD
 							public void onSuccess(HeaderPaginationList<Status> result){
 								if(refreshing)
 									list.scrollToPosition(0);
-								maxID=result.getNextPageMaxID();
 								AccountSessionManager.get(accountID).filterStatuses(result, FilterContext.HOME);
+								String maxID=result.getNextPageMaxID();
+								String minID=result.getPrevPageMinID();
+								for(Status s:result){
+									s.paginationMaxId=maxID;
+									s.paginationMinId=minID;
+								}
 								onDataLoaded(result, result.nextPageUri!=null);
 							}
 						})
@@ -437,8 +474,15 @@ public class HomeTimelineFragment extends StatusListFragment implements ToolbarD
 		}
 	}
 
-	public void onStatusCreated(Status status){
-		prependItems(Collections.singletonList(status), true);
+	@Override
+	public void onSaveInstanceState(Bundle outState){
+		super.onSaveInstanceState(outState);
+		if(listMode==ListMode.FOLLOWING && !data.isEmpty() && list.getChildCount()>0){
+			outState.putInt("postCount", data.size());
+			View topItem=list.getChildAt(0);
+			outState.putInt("scrollIndex", list.getChildAdapterPosition(topItem));
+			outState.putInt("scrollOffset", -topItem.getTop());
+		}
 	}
 
 	private void onFabClick(View v){
@@ -449,10 +493,9 @@ public class HomeTimelineFragment extends StatusListFragment implements ToolbarD
 
 	private void loadNewPosts(){
 		dataLoading=true;
-		// The idea here is that we request the timeline such that if there are fewer than `limit` posts,
-		// we'll get the currently topmost post as last in the response. This way we know there's no gap
-		// between the existing and newly loaded parts of the timeline.
-		String sinceID=data.size()>1 ? data.get(1).id : "1";
+		// If we get fewer posts than `limit`, we know for certain there isn't a gap in the timeline.
+		// Otherwise, there are either exactly `limit` new posts, or there's a gap.
+		String sinceID=!data.isEmpty() ? data.get(0).paginationMinId : "1";
 		boolean needCache=listMode==ListMode.FOLLOWING;
 		loadAdditionalPosts(null, null, 20, sinceID, new Callback<>(){
 					@Override
@@ -462,15 +505,10 @@ public class HomeTimelineFragment extends StatusListFragment implements ToolbarD
 						if(result.isEmpty() || getActivity()==null)
 							return;
 						Status last=result.get(result.size()-1);
-						List<Status> toAdd;
-						if(!data.isEmpty() && last.id.equals(data.get(0).id)){ // This part intersects with the existing one
-							toAdd=result.subList(0, result.size()-1); // Remove the already known last post
-						}else{
-							result.get(result.size()-1).hasGapAfter=true;
-							toAdd=result;
+						if(result.size()==20){
+							last.hasGapAfter=true;
 						}
-						if(!(toAdd instanceof ArrayList<?>))
-							toAdd=new ArrayList<>(toAdd);
+						ArrayList<Status> toAdd=new ArrayList<>(result);
 						Set<String> existingPostIDs=data.stream().map(s->s.id).collect(Collectors.toSet());
 						toAdd.removeIf(s->existingPostIDs.contains(s.id));
 						if(needCache)
@@ -513,10 +551,10 @@ public class HomeTimelineFragment extends StatusListFragment implements ToolbarD
 				}
 				return;
 			}else{
-				minID=displayItems.get(gapPos+1).parentID;
+				minID=getStatusByID(displayItems.get(gapPos+1).parentID).paginationMinId;
 			}
 		}else{
-			maxID=item.getItemID();
+			maxID=getStatusByID(item.getItemID()).paginationMaxId;
 			minID=null;
 		}
 		loadAdditionalPosts(maxID, minID, 20, null, new Callback<>(){
@@ -667,7 +705,23 @@ public class HomeTimelineFragment extends StatusListFragment implements ToolbarD
 			case LIST -> new GetListTimeline(currentList.id, maxID, minID, limit, sinceID);
 		};
 		currentRequest=req;
-		req.setCallback(callback).exec(accountID);
+		req.setCallback(new Callback<>(){
+			@Override
+			public void onSuccess(HeaderPaginationList<Status> result){
+				String maxID=result.getNextPageMaxID();
+				String minID=result.getPrevPageMinID();
+				for(Status s:result){
+					s.paginationMaxId=maxID;
+					s.paginationMinId=minID;
+				}
+				callback.onSuccess(result);
+			}
+
+			@Override
+			public void onError(ErrorResponse error){
+				callback.onError(error);
+			}
+		}).exec(accountID);
 	}
 
 	@Override
