@@ -97,7 +97,7 @@ jobs:
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
         with:
-          ruby-version: 3.3.0
+          ruby-version: 3.3
           bundler-cache: true
 
       # Same check as the deploy workflow: fastlane's error for a malformed key is unreadable.
