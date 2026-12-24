@@ -34,9 +34,10 @@ jobs:
       - name: Install DeepSeek Harness
         env:
           DSH_VERSION: ${{ vars.DSH_VERSION || '0.1.0-rc.6' }}
+          DSH_BEFORE: ${{ vars.DSH_BEFORE || '2026-08-18' }}
         run: |
           set -euo pipefail
-          npm i -g "@deepseek-ai/dsh@${DSH_VERSION}"
+          npm i -g --before="$DSH_BEFORE" "@deepseek-ai/dsh@${DSH_VERSION}"
           dsh --version
 
       - name: Compose the profile

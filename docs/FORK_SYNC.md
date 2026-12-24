@@ -73,3 +73,9 @@ The dsh version is pinned through the `DSH_VERSION` repo variable so a preview r
 behaviour underneath you. It is pre-1.0 and publishes release candidates rather than stable
 versions, currently `0.1.0-rc.6`. Check npm before bumping, and re-run the agent smoke test after,
 because a version bump can move the config schema and a wrong provider block fails silently.
+
+That pin alone isn't enough. dsh asks for its own packages by range, so `0.1.0-rc.6` started
+pulling in newer internals and crashed at startup, which failed every sync from October 2026. The
+workflows therefore also pass `--before` to npm, which holds the whole dependency tree to what
+existed on `DSH_BEFORE` (a repo variable, default `2026-08-18`). Move it when bumping `DSH_VERSION`,
+or npm won't find the new version.
